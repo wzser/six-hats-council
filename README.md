@@ -115,7 +115,7 @@ Edward de Bono（爱德华·德·博诺）提出的“六顶思考帽”是一�
 
 结论是坚决不干，死守**“按点名触发，绝不自动触发”**。原因非常现实：一旦允许 Agent 自己觉得“这题挺难”就自动拉起多路 Worker，日常对话很容易在不知不觉中误烧掉好几倍额度；更危险的是，当模型额度本就见底或系统正处于故障恢复流程时，如果恢复动作本身又被自动触发的前置会诊卡住，整条链路就会死锁在半路。
 
-最终定型的就是你现在看到的融合版：**保留六帽角色坐标系，帽内挂死防套话硬约束，按题型裁成 3~5 路一波并发、主 Agent 蓝帽最后做差集统筹，且永远只在你点名时才启动。** 这套工作流最早在 Orca 多智能体环境中打磨成型；在本次 `v1.0.0` 开源版中，我们进一步补齐了面向 Codex、Claude Code、Kimi Code 与通用对话工具的适配文档（[`adapters/`](adapters/)）以及零第三方依赖的 Python 3 标准库运行器（[`scripts/`](scripts/)）。
+最终定型的就是你现在看到的融合版：**保留六帽角色坐标系，帽内挂死防套话硬约束，按题型裁成 3~5 路一波并发、主 Agent 蓝帽最后做差集统筹，且永远只在你点名时才启动。** 这套工作流最早在 Orca 多智能体环境中打磨成型；在本次 `v1.0.0` 开源版中，我们进一步将其整理为工具中立的 Agent Skill，补齐了面向 Codex、Claude Code、Kimi Code、Orca 与通用对话工具的适配文档（[`adapters/`](adapters/)）以及仅依赖 Python 3.9+ 标准库的可移植运行器（[`scripts/council.py`](scripts/council.py)）。
 
 ---
 
@@ -137,17 +137,19 @@ Edward de Bono（爱德华·德·博诺）提出的“六顶思考帽”是一�
    ├─ ⚪ 白帽（已核实事实、推断与缺口三栏分离）
    ├─ ⚫ 黑帽（具体反例与极端盈亏死算）
    ├─ 🟡 黄帽（结构性价值与不叠冗余防线的最短路径）
-   ├─ 🟢 绿帽（隐去旧方案重想 / 默认前提归零的替代解）
+   ├─ 🟢 绿帽（隐去旧方案重想 / 默认前提归零的替代解，默认在中立 green-cwd 启动）
    └─ 🔴 红帽（按需：具名受众第一眼直觉摩擦）
-       │  各帽严格只读原仓、禁偷看同伴文件、禁折中；输出 <hat>.md + 250~400 字三段摘要
+       │  各帽严格只读原项目、禁偷看同伴文件、禁折中；
+       │  交付非空完整报告 reports/<hat>.md（支持 stdout 回填；仅宿主工具要求完成回执时附 250~400 字三段摘要）
        ▼
 3. 主 Agent（🔵 蓝帽后置 · 差集统筹）
-   ├─ 核对限定词：涉及数字、盈亏边界、权限与授权状态时回查 <hat>.md 原文
-   ├─ 实核争点：若两帽争执客观事实真假且影响拍板，主 Agent 花 10~30s 当场只读核实
-   └─ 丢弃重复共识，输出固定【一屏拍板视图】（不拼接长文、不取中点和稀泥）
+   ├─ 校验有效报告（文件存在且非空，退出码 0 本身不算有效）与缺帽/同族降级状态
+   ├─ 核对限定词：涉及数字、盈亏边界、权限与授权状态时回查 reports/<hat>.md 原文
+   ├─ 实核争点：若两帽争执客观事实真假且影响拍板，主 Agent 当场只读核实那 1 个具体争点
+   └─ 丢弃重复共识，输出固定【一屏拍板视图】（不拼接长文、不按多数票或中点和稀泥）
        │
        ▼
-4. 收尾清理（保留报告引用或归档后清理临时运行目录）
+4. 收尾清理（默认清理 specs/、receipts/、logs/、green-cwd/，保留 reports/ 与统筹输入）
 ```
 
 ### 按题型选档（不凑满六席）
@@ -160,7 +162,7 @@ Edward de Bono（爱德华·德·博诺）提出的“六顶思考帽”是一�
 
 ### 各帽“必须交付 vs. 明令禁止”契约表
 
-完整提示词模板与盲测隔离契约见 [`references/`](references/)，核心控制规则见 [`SKILL.md`](SKILL.md)。
+完整提示词模板与盲测隔离契约见 [`references/hat-templates.md`](references/hat-templates.md)，蓝帽统筹规范见 [`references/blue-hat.md`](references/blue-hat.md)，核心控制规则见 [`SKILL.md`](SKILL.md)。
 
 | 帽子 | 执行者 | 必须交付的硬产出 | 明令禁止的滑落行为 |
 | --- | --- | --- | --- |
@@ -179,60 +181,121 @@ Edward de Bono（爱德华·德·博诺）提出的“六顶思考帽”是一�
 
 ### 仓库结构
 
-- [`SKILL.md`](SKILL.md)：核心工作流规范（触发红线、选帽分档、硬约束与蓝帽统筹协议）
-- [`references/`](references/)：各帽标准提示词模板与盲测隔离契约
-- [`adapters/`](adapters/)：各主流 AI 工具的接入与调度指南
-  - [`adapters/orca.md`](adapters/orca.md) — Orca 多智能体 IDE 接入说明
-  - [`adapters/claude-code.md`](adapters/claude-code.md) — Claude Code 接入说明
-  - [`adapters/codex.md`](adapters/codex.md) — Codex CLI 接入说明
-  - [`adapters/kimi-code.md`](adapters/kimi-code.md) — Kimi Code 接入说明
-  - [`adapters/generic.md`](adapters/generic.md) — 无内置子代理能力的通用 AI 工具 / 网页聊天用法
-- [`scripts/`](scripts/)：基于 Python 3 标准库的辅助运行器（零第三方依赖）
-- [`examples/`](examples/)：端到端会诊输入与蓝帽一屏拍板输出示例
-- [`LICENSE`](LICENSE)：MIT 开源许可证
+- [`SKILL.md`](SKILL.md)：核心工作流规范（触发红线、选帽分档、硬约束、执行与蓝帽统筹规则）
+- [`scripts/council.py`](scripts/council.py)：可移植运行器（仅使用 Python 3.9+ 标准库，不绑定模型账号，不依赖特定 IDE）
+- `references/`：提示词模板、蓝帽统筹与运行器参考
+  - [`references/hat-templates.md`](references/hat-templates.md) — 各帽标准提示词模板与盲测隔离交付契约
+  - [`references/blue-hat.md`](references/blue-hat.md) — 蓝帽统筹核对清单与固定一屏拍板视图模板
+  - [`references/runner.md`](references/runner.md) — 运行器子命令、配置占位符、有效性规则与安全说明
+- `adapters/`：各工具的已核实 CLI 参数与接入指南
+  - [`adapters/codex.md`](adapters/codex.md) — Codex CLI 适配（`codex exec` 非交互运行与手工多终端）
+  - [`adapters/claude-code.md`](adapters/claude-code.md) — Claude Code 适配（`claude -p` 非交互运行与手工多终端）
+  - [`adapters/kimi-code.md`](adapters/kimi-code.md) — Kimi Code CLI 适配（`kimi -p` 非交互运行与手工多终端）
+  - [`adapters/orca.md`](adapters/orca.md) — Orca 适配（只读 Worker 编排，或直接调用运行器）
+  - [`adapters/generic.md`](adapters/generic.md) — 通用聊天窗口、手工多终端或多家 CLI 混合调用说明
+- `examples/`：脱敏议题输入与运行器配置示例
+  - [`examples/config.example.json`](examples/config.example.json) — 多模型 CLI 并发配置模板
+  - [`examples/issue.example.md`](examples/issue.example.md) — 脱敏议题与中立背景示例
+  - [`examples/green-goal.example.md`](examples/green-goal.example.md) — 绿帽专用纯目标与硬红线示例
+- [`CHANGELOG.md`](CHANGELOG.md) / [`VERSION`](VERSION) / [`LICENSE`](LICENSE)：版本变更记录（`1.0.0`）与 MIT 开源许可证
 
-### 1. 获取项目
+### 1. 获取项目与环境要求
 
-通过 Git 克隆仓库（或从 [Releases](https://github.com/wzser/six-hats-council/releases) 下载 `v1.0.0` 源码包）：
+通过 Git 克隆仓库（或从 [Releases](https://github.com/wzser/six-hats-council/releases) 下载 `v1.0.0` 源码归档）：
 
 ```bash
 git clone https://github.com/wzser/six-hats-council.git
 cd six-hats-council
 ```
 
-如果需要使用 [`scripts/`](scripts/) 目录下的辅助运行器，只需本机装有 **Python 3**（脚本仅依赖 Python 标准库，无需安装任何第三方包）。
+- **目录命名约定**：如果你要将本仓库挂载到支持 Agent Skill 的宿主工具技能目录中，请按该工具官方文档指引放置，并保持目录名为 `six-hats-council`（与 [`SKILL.md`](SKILL.md) 中的 `name` 一致）。不挂载 Skill 目录也可直接克隆仓库配合运行器使用。
+- **Python 版本**：仅在使用内置运行器 [`scripts/council.py`](scripts/council.py) 时需要 **Python 3.9+**（Windows 下可将 `python3` 替换为 `py -3`），纯标准库实现，无需安装任何第三方依赖。
 
-### 2. 按你的工具接入
+先查看运行器支持的子命令与参数：
 
-你可以将本仓库放入本机通用 Skill 目录（如 `~/.agents/skills/six-hats-council`），或按下方对应工具的适配器文档挂载：
+```bash
+python3 scripts/council.py --help
+```
 
-- **Orca**（详见 [`adapters/orca.md`](adapters/orca.md)）
-  将 Skill 安装至 `~/.agents/skills/six-hats-council` 后，Orca 会话可直接识别。主会话担任蓝帽，利用 Orca 原生编排在一波内并发拉起不同模型家族（如 Codex、Claude、Gemini、Kimi 等）的只读 Worker，等待全部归位唤醒后自动完成差集统筹。
+### 2. 用内置运行器跑通一轮完整流程（可直接复制）
+
+下面以仓库 `examples/` 下的真实示例文件演示从生成帽稿、并发调用、校验收集到清理的五步闭环（完整参数说明见 [`references/runner.md`](references/runner.md)）：
+
+**第 1 步：`pack` 生成本轮隔离目录与各帽独立提示词**
+
+```bash
+python3 scripts/council.py pack \
+  --tier standard \
+  --decision "在「本季度先做导出 CSV」与「本季度先做权限审计日志」之间做决定，核心目标是降低误操作导致的数据外泄" \
+  --context-file examples/issue.example.md \
+  --green-goal-file examples/green-goal.example.md \
+  --green-mode blind
+```
+
+命令会在系统临时目录下创建本轮运行目录并打印路径（下文记为 `<RUN_DIR>`），内含各帽提示词 `<RUN_DIR>/specs/<hat>.md`、目标报告路径 `<RUN_DIR>/reports/<hat>.md` 以及供绿帽启动的空目录 `<RUN_DIR>/green-cwd/`。
+
+**第 2 步：复制配置模板到仓库外临时路径，按本机 CLI 修改后执行 `run`**
+
+先把 [`examples/config.example.json`](examples/config.example.json) 复制到仓库外的临时位置（记为 `<CONFIG.json>`，例如 `/tmp/council.config.json`），按你本机已安装并完成官方登录的 CLI 修改每顶帽子的 `family`、`tool`、`argv`（必须是 JSON 字符串数组）与 `stdin`（例如将模板中 `green` 帽的示例占位 `"custom-cli"` 改成你本机实际可用的工具）。**不要把写有私人路径或本地环境偏好的配置文件提交进仓库，也不要在配置里写任何 API Key。**
+
+```bash
+cp examples/config.example.json <CONFIG.json>
+# 按本机已登录的 CLI 编辑 <CONFIG.json> 后并发启动（可先加 --dry-run 检查解析后的命令）
+python3 scripts/council.py run --run-dir <RUN_DIR> --config <CONFIG.json>
+```
+
+> 如果不想用 `run` 自动拉起 CLI，也可以手工打开 3~5 个终端或聊天窗口，每个窗口只喂对应一顶帽子的 `<RUN_DIR>/specs/<hat>.md`（跑绿帽时先 `cd <RUN_DIR>/green-cwd`），并把完整回复保存为 `<RUN_DIR>/reports/<hat>.md`。
+
+**第 3 步：`collect` 校验有效报告与 `summarize` 生成蓝帽输入**
+
+```bash
+python3 scripts/council.py collect --run-dir <RUN_DIR>
+python3 scripts/council.py summarize --run-dir <RUN_DIR>
+```
+
+运行器不会把“进程退出码为 0”直接当成成功——只有报告文件存在且去掉空白后非空才算该帽有效归位（若有缺帽，`collect` 会退出码 `2` 并明牌记录，`summarize` 仍会生成 `<RUN_DIR>/blue-hat-input.md` 供主 Agent 带缺帽标注完成统筹）。
+
+**第 4 步：主 Agent 担任蓝帽输出一屏拍板视图**
+
+让主 Agent 阅读 `<RUN_DIR>/blue-hat-input.md`（并按 [`references/blue-hat.md`](references/blue-hat.md) 抽读 `<RUN_DIR>/reports/<hat>.md` 核对关键数字与限定词），向你输出固定的一屏拍板视图。
+
+**第 5 步：`cleanup` 清理临时提示词与日志**
+
+```bash
+python3 scripts/council.py cleanup --run-dir <RUN_DIR>
+```
+
+默认清理 `specs/`、`receipts/`、`logs/` 与 `green-cwd/`，保留 `reports/` 和 `blue-hat-input.md` 供回查；如需整目录删除可加 `--all`。
+
+### 3. 各工具已核实的接入方式
+
+不同工具的非交互命令与运行边界均按实测 `--help` 核对，详情请查阅对应适配文档：
+
+- **Codex CLI**（详见 [`adapters/codex.md`](adapters/codex.md)）
+  通过一次性非交互命令 `codex exec --sandbox read-only --skip-git-repo-check -C <该帽工作目录> -o <RUN_DIR>/reports/<hat>.md -` 从标准输入读取帽稿并由 `-o` 写出报告；可写入 `<CONFIG.json>` 交由 `scripts/council.py run` 并发调度，或手工开多终端并行执行。
 - **Claude Code**（详见 [`adapters/claude-code.md`](adapters/claude-code.md)）
-  将本仓库软链或复制到 `~/.claude/skills/six-hats-council`（或项目级 `.claude/skills/`）。主会话担任蓝帽，既可通过内置并发子代理（Subagents）执行同家族分帽盲测，也可按适配器文档配合 [`scripts/`](scripts/) 运行器调用本机已安装的其他模型 CLI 实现跨家族会诊。
-- **Codex**（详见 [`adapters/codex.md`](adapters/codex.md)）
-  在 Codex 识别的个人或项目 Skill 目录挂载本仓库。主会话按 [`SKILL.md`](SKILL.md) 完成定题打包后，通过子任务或 [`scripts/`](scripts/) 运行器并发派发各帽只读研判并回收报告。
-- **Kimi Code**（详见 [`adapters/kimi-code.md`](adapters/kimi-code.md)）
-  按 [`adapters/kimi-code.md`](adapters/kimi-code.md) 指引挂载 Skill 后，由主会话负责蓝帽定题与差集收敛，借助子代理或 [`scripts/`](scripts/) 运行器并发执行各帽盲测。
-- **无子代理能力的通用工具 / 网页对话框**（详见 [`adapters/generic.md`](adapters/generic.md)）
-  即使你使用的客户端不支持自动派发子代理，依然能完整跑通这套工作流：利用 [`scripts/`](scripts/) 下的标准库脚本（或直接参照 [`references/`](references/) 中的模板）把议题渲染成 3~5 份独立的帽子提示词，分别粘贴到几个新建的独立会话中（推荐分给不同厂商的模型，并注意给绿帽只贴纯目标、不贴原草案），最后把各会话的回复汇总交给蓝帽统筹提示词输出一屏拍板视图。
+  通过一次性打印模式 `claude -p --permission-mode plan --permission-prompts none --add-dir <RUN_DIR> --output-format text` 从标准输入读取帽稿；由运行器 `run` 并发调用（若 `plan` 模式阻止直接写文件，运行器会自动将非空 `stdout` 回填至报告文件），或手工多终端保存输出。
+- **Kimi Code CLI**（详见 [`adapters/kimi-code.md`](adapters/kimi-code.md)）
+  通过 `kimi -p --file <RUN_DIR>/specs/<hat>.md --output-format text`（或 `kimi -p --stdin --output-format text`）执行单帽非交互输出，配合运行器 `stdout` 回填或手工多终端重定向收集报告。
+- **Orca**（详见 [`adapters/orca.md`](adapters/orca.md)）
+  主会话担任蓝帽，先运行 `pack` 生成各帽 `specs/<hat>.md`，再通过 `orca orchestration worker-start --environment local --worktree current --agent <agent-id> --spec-file <RUN_DIR>/specs/<hat>.md --json`（需先开终端的代理按适配文档先 `orca agent launch` 再绑定 `--terminal`）一波并发派发异家族只读 Worker，等待完成通知后执行 `collect` 与 `summarize`；也可以不走 Orca 编排，直接调用 `scripts/council.py run`。
+- **通用聊天窗口 / 混合 CLI**（详见 [`adapters/generic.md`](adapters/generic.md)）
+  不依赖任何子代理 API：用 `pack` 生成帽稿后，既可在 `<CONFIG.json>` 里把多家 CLI 混搭并发跑完，也可以手工将各帽提示词分别粘贴进独立聊天窗口（绿帽只给纯目标、不给原草案），落盘报告后再用 `collect` 和 `summarize` 收口。
 
-> [`scripts/`](scripts/) 下 Python 运行器的具体入口命令、参数选项与环境变量说明，请参阅 [`scripts/`](scripts/) 内脚本自带的帮助信息以及对应平台的 [`adapters/`](adapters/) 文档。
+### 4. 在对话中点名触发的提问示例
 
-### 3. 发起你的第一次会诊
-
-安装完成后，在日常任务中它**完全静默，不会自动插手**。当你需要多视角拍板时，在提问中**显式点名** `六帽会诊`、`六顶思考帽`、`six-hats-council` 或 `/six-hats-council` 即可：
+把本仓库作为 Skill 接入你的主 Agent 后，它在日常任务中**完全静默，不会自动插手**。需要会诊时，在提问中**显式点名** `六帽会诊`、`六顶思考帽`、`six-hats-council` 或 `/six-hats-council`：
 
 **示例 A · 架构与重构取舍（默认触发 4 路标准档：白 + 黑 + 黄 + 绿）**
 > 用六帽会诊帮我判一下：现在的订单状态机散落在 6 个服务里，方案 A 是抽一个独立编排服务统一接管，方案 B 是保持现有边界只补齐事件契约校验。请结合当前仓库代码给出拍板建议。
 
-**示例 B · 定价与用户体验变更（自动匹配 5 路涉客档：白 + 黑 + 黄 + 绿 + 红）**
+**示例 B · 定价与用户体验变更（匹配 5 路涉客档：白 + 黑 + 黄 + 绿 + 红）**
 > `/six-hats-council` 我们准备把现有的按量计费改成三档阶梯包月，同时保留老用户的赠送额度抵扣规则。帮我做一轮会诊，重点算清楚极端叠加档位会不会亏本，以及新用户第一眼看到计费页会不会被劝退。
 
 **示例 C · 事实已清的轻量二选一（3 路快评档：黑 + 黄 + 绿）**
 > 这道题事实已经在上面核清楚了，帮我开一轮轻量 `six-hats-council`：本地缓存层到底用 SQLite 单文件还是内存 LRU + 定期落盘？
 
-更多完整输入与产出样本可查看 [`examples/`](examples/)。
+脱敏议题输入、绿帽纯目标输入与运行器配置模板可查看 [`examples/issue.example.md`](examples/issue.example.md)、[`examples/green-goal.example.md`](examples/green-goal.example.md) 与 [`examples/config.example.json`](examples/config.example.json)。
 
 ---
 
@@ -270,8 +333,12 @@ cd six-hats-council
    调用多个外部模型时，个别路可能因网络超时、限流、未登录或配额见底而失败。按协议，主 Agent 不会盲目无限重试制造重复账单，而是在其余已启动视角归位后如实收敛，并在顶部标明缺席帽子。**特别底线：一旦 ⚫ 黑帽缺席或失败，输出顶部必须显式声明「未完成独立风险爆破」（即缺少黑帽的独立反例挑刺）**，不能拿其他帽子的温和建议充当完整风险评估。
 4. **代码与材料的隐私外发边界**
    主 Agent 整理的《背景包》及各帽只读查阅的文件片段，可能包含你的私有源码、架构草稿或业务数据。当你配置了多个外部模型提供商或 CLI 工具并发执行时，相关上下文会发往对应模型服务的远端接口。**发起会诊前请自行确认目标模型服务符合你的数据保密与合规要求**；切勿在背景包中放入密钥、Token 或未脱敏的敏感客户信息。
-5. **“只读”纪律与外部 CLI 的真实权限边界**
-   [`SKILL.md`](SKILL.md) 与提示词模板在协议层面严格要求各帽只读原仓库、仅写入各自独立的报告文件。但**提示词约束不等于操作系统级沙箱**——外部模型 CLI 实际能否写文件或执行命令，取决于宿主工具（Orca / Claude Code / Codex / Kimi Code）以及 [`scripts/`](scripts/) 运行器调用对应 CLI 时的权限与沙箱配置。具体每个适配器的实际隔离能力与边界，请以 [`adapters/`](adapters/) 中对应文档的说明为准，项目本身不做超出宿主环境能力的绝对安全承诺。
+5. **“只读”纪律与各工具的真实权限隔离差异（不做绝对安全承诺）**
+   [`SKILL.md`](SKILL.md) 与 [`references/hat-templates.md`](references/hat-templates.md) 在协议层要求各帽只读分析、不改项目文件，但**提示词约束不等于物理沙箱，不同工具的实际隔离强度并不相同**：
+   - **`green-cwd` 不是安全沙箱**：`pack` 创建的空目录 `<RUN_DIR>/green-cwd` 仅用于避免绿帽默认在旧项目根目录启动后顺手翻看旧实现，降低思路锚定，**不能从权限上阻止模型按绝对路径读取其他位置**。
+   - **Codex CLI**（[`adapters/codex.md`](adapters/codex.md)）：使用 `--sandbox read-only` 运行，并通过 `-o` 将最终消息写出为报告文件（只读沙箱下若模型尝试自行写文件，日志中可能出现 approval warning，但 `-o` 仍能正常生成最终报告）。
+   - **Claude Code**（[`adapters/claude-code.md`](adapters/claude-code.md)）：使用 `claude -p --permission-mode plan --permission-prompts none` 运行；若 `plan` 权限模式阻止模型直接写文件，运行器会将非空 `stdout` 回填至报告文件。切勿为了跑会诊而开启跳过全部权限检查的危险参数。
+   - **Kimi Code CLI**（[`adapters/kimi-code.md`](adapters/kimi-code.md)）：当前 CLI 帮助中**未核实到非交互模式的物理只读开关**，`kimi -p` 下的只读仅属于帽稿提示词约束而非物理沙箱；若场景必须确保物理只读，请改用具备只读沙箱的工具跑该帽，或改为人工粘贴提示词。
 
 ---
 
@@ -293,9 +360,9 @@ cd six-hats-council
 
 不需要。如果白帽和黑帽吵的是价值取舍（比如“多花三天工期换取更低运维风险值不值”），蓝帽会把双方的硬论据并列呈给你拍板；但如果两边吵的是**客观事实真假**（比如“现有接口到底有没有分页”），蓝帽协议要求主 Agent 在出报告前花 10~30 秒直接只读核查源码或配置，把实核结果附在【真分歧】旁边，不把未经核实的脏事实甩给决策者。
 
-### Q5：一轮并发收完后，如果两个选项依然势均力敌，能让不同帽子当面互辩吗？
+### Q5：为什么默认只跑 1 波并发就收口，不让多个模型自动多轮辩论直到达成共识？
 
-默认不搞多轮辩论，单波即收口。只有面对重大二选一、你在读完首屏拍板视图后**主动要求看正反交锋**时，主 Agent 才会把黑帽最致命的一条反例抛给黄帽回应（或把黄帽的最短路径抛给黑帽挑刺），追加 **1 轮 200 字以内的定向交锋**，并且到此封顶。
+多轮自动互辩不仅会让 Token 消耗和串行等待时间成倍膨胀，还特别容易把几个模型重新推回“互相客气、各退一步取折中”的老路。`six-hats-council` 刻意停在**“1 波并发对撞 + 蓝帽差集收敛”**：把大家一致同意的废话砍掉，把真正没谈拢的分歧、黑帽算出的死穴和未核实假设直接摆到一屏视图上交给人类拍板。如果读完拍板视图发现结论完全系于某 1 条未核实假设，先去核清那条假设，或针对收窄后的子问题重新 `pack` 一轮，远比让模型空对空辩论更有效。
 
 ---
 
@@ -310,12 +377,12 @@ cd six-hats-council
 
 我们尤其欢迎以下方向的贡献：
 
-1. 更多 AI 编码与推理工具的接入适配文档（[`adapters/`](adapters/)）；
-2. 真实技术架构、产品设计或商业算账场景下的**完全脱敏**会诊案例（[`examples/`](examples/)）；
-3. 各帽硬约束提示词的边界打磨——减少套话滑落、提升反例与替代解的含金量（[`references/`](references/)）；
-4. [`scripts/`](scripts/) 下 Python 3 标准库运行器的跨平台健壮性与易用性改进（请保持**零第三方依赖**）。
+1. 更多 AI 编码与推理工具的实测接入适配文档（[`adapters/`](adapters/)）；
+2. 真实技术架构、产品设计或商业算账场景下的**完全脱敏**议题与输入示例（[`examples/`](examples/)）；
+3. 各帽硬约束提示词与蓝帽统筹规则的边界打磨（[`references/hat-templates.md`](references/hat-templates.md)、[`references/blue-hat.md`](references/blue-hat.md)）；
+4. [`scripts/council.py`](scripts/council.py) 运行器（Python 3.9+ 标准库）的跨平台健壮性与易用性改进（请保持**零第三方依赖**与 `shell=False` 的 argv 数组安全约束）。
 
-提交前请确认：未引入任何私人本地路径、账号密钥或未脱敏的业务数据；若修改了核心规则或门槛，请同步更新 [`SKILL.md`](SKILL.md)、[`references/`](references/) 与相关说明文档，避免规则与模板脱节。
+提交前请确认：未引入任何私人本地路径、账号密钥或未脱敏的业务数据；若修改了核心规则或门槛，请同步更新 [`SKILL.md`](SKILL.md)、[`references/`](references/) 与相关说明文档，避免规则与实现脱节。
 
 ### 方法论致谢
 
