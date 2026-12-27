@@ -1,0 +1,66 @@
+{
+  "timeout_seconds": 900,
+  "cwd": ".",
+  "copy_stdout_to_report": true,
+  "workers": {
+    "white": {
+      "family": "openai",
+      "tool": "codex",
+      "argv": [
+        "codex",
+        "exec",
+        "--sandbox",
+        "read-only",
+        "--skip-git-repo-check",
+        "-C",
+        "{cwd}",
+        "-o",
+        "{report_path}",
+        "-"
+      ],
+      "stdin": "prompt"
+    },
+    "black": {
+      "family": "anthropic",
+      "tool": "claude",
+      "argv": [
+        "claude",
+        "-p",
+        "--permission-mode",
+        "plan",
+        "--permission-prompts",
+        "none",
+        "--add-dir",
+        "{run_dir}",
+        "--output-format",
+        "text"
+      ],
+      "stdin": "prompt"
+    },
+    "yellow": {
+      "family": "moonshot",
+      "tool": "kimi",
+      "argv": [
+        "kimi",
+        "-p",
+        "--file",
+        "{prompt_path}",
+        "--output-format",
+        "text"
+      ],
+      "stdin": "none"
+    },
+    "green": {
+      "family": "google",
+      "tool": "custom-cli",
+      "argv": [
+        "custom-cli",
+        "--prompt-file",
+        "{prompt_path}",
+        "--output-file",
+        "{report_path}"
+      ],
+      "stdin": "none"
+    }
+  }
+}
