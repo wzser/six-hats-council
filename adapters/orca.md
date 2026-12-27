@@ -32,13 +32,13 @@ orca orchestration worker-start --environment local --worktree current --agent <
 orca agent launch --agent <agent-id> --worktree current --surface terminal --json
 ```
 
-从 JSON 回执取出终端句柄后：
+从 JSON 回执读取 `result.outcome.handle` 作为终端句柄。不要改用其他猜测字段。然后：
 
 ```text
 orca orchestration worker-start --environment local --terminal <handle> --spec-file <RUN_DIR>/specs/<hat>.md --json
 ```
 
-复用终端时不要再传 `--agent`、`--model`、`--effort`、`--worktree`。若未能绑定该句柄，关闭空终端。
+复用终端时不要再传 `--agent`、`--model`、`--effort`、`--worktree`。若未能绑定该句柄，执行 `orca terminal close --terminal <handle>` 清理空终端。
 
 ## 与运行器并用
 

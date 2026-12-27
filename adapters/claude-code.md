@@ -17,7 +17,7 @@ Claude Code 默认进入交互会话。一次性输出使用 `-p` / `--print`。
 claude -p --permission-mode plan --permission-prompts none --add-dir <RUN_DIR> --output-format text
 ```
 
-将帽稿 prompt 通过标准输入传入。运行器在报告文件缺失或为空时，会把 stdout 回填为报告。
+将 `<RUN_DIR>/specs/<hat>.md` 通过标准输入传入。运行器在报告文件缺失或为空时，会把 stdout 回填为报告。
 
 对应配置片段：
 
@@ -45,10 +45,10 @@ claude -p --permission-mode plan --permission-prompts none --add-dir <RUN_DIR> -
 
 ## 手工多终端
 
-1. `pack` 生成各帽 `specs/<hat>.md`。
-2. 每顶帽子一个终端，执行上述 `claude -p ...`，stdin 接该帽 prompt 文件。
-3. 将终端输出保存到对应 `reports/<hat>.md`，或交给运行器 `run` 自动收集。
-4. `collect` 与 `summarize`。
+1. `pack` 后记下 `<RUN_DIR>`。不要假设当前目录就是运行目录。
+2. 每顶帽子一个终端，执行上述 `claude -p ...`，stdin 接 `<RUN_DIR>/specs/<hat>.md`。绿帽先 `cd <RUN_DIR>/green-cwd` 再启动。
+3. 将终端输出保存到 `<RUN_DIR>/reports/<hat>.md`，或交给运行器 `run` 自动收集。
+4. `python3 scripts/council.py collect --run-dir <RUN_DIR>` 与 `summarize --run-dir <RUN_DIR>`。
 
 ## 注意
 

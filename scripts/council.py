@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -52,6 +53,20 @@ GREEN_MODES = {
     "blind": "模式 A · 零基盲推",
     "zero": "模式 B · 默认前提归零",
 }
+RUNNER_SKILL_ID = "six-hats-council"
+KNOWN_RUN_FILES = (
+    "manifest.json",
+    "collect.json",
+    "collect.md",
+    "blue-hat-input.md",
+)
+KNOWN_RUN_DIRS = (
+    "specs",
+    "reports",
+    "receipts",
+    "logs",
+    "green-cwd",
+)
 
 
 class CouncilError(Exception):
@@ -147,6 +162,41 @@ def hat_paths(run_dir: Path, hat: str) -> Dict[str, Path]:
     }
 
 
+def is_runner_run_dir(run_dir: Path) -> bool:
+    manifest_path = run_dir / "manifest.json"
+    if not manifest_path.is_file():
+        return False
+    try:
+        payload = json.loads(read_text(manifest_path))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return isinstance(payload, dict) and payload.get("skill") == RUNNER_SKILL_ID and "hats" in payload
+
+
+def clear_known_run_artifacts(run_dir: Path) -> None:
+    for name in KNOWN_RUN_FILES:
+        path = run_dir / name
+        if path.is_file() or path.is_symlink():
+            path.unlink()
+    for name in KNOWN_RUN_DIRS:
+        path = run_dir / name
+        if path.is_symlink() or path.is_file():
+            path.unlink()
+        elif path.is_dir():
+            shutil.rmtree(path)
+
+
+def resolve_dir(raw: str) -> Path:
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    return path.resolve()
+
+
+def default_green_cwd(run_dir: Path) -> Path:
+    return (run_dir / "green-cwd").resolve()
+
+
 def optional_text(value: Optional[str], file_value: Optional[str], label: str) -> str:
     if value and file_value:
         raise CouncilError("%s 不能同时提供文本和文件" % label)
@@ -179,13 +229,19 @@ def cmd_pack(args: argparse.Namespace) -> int:
 
     if args.out_dir:
         run_dir = resolve_run_dir(args.out_dir)
-        if run_dir.exists() and any(run_dir.iterdir()) and not args.force:
-            raise CouncilError("输出目录非空，若要覆盖请加 --force: %s" % run_dir)
+        if run_dir.exists() and any(run_dir.iterdir()):
+            if not args.force:
+                raise CouncilError("输出目录非空，默认拒绝复用；若确认这是本运行器生成的目录，可加 --force: %s" % run_dir)
+            if not is_runner_run_dir(run_dir):
+                raise CouncilError("--force 只能用于本运行器生成的目录（需含 skill=six-hats-council 的 manifest.json）: %s" % run_dir)
+            clear_known_run_artifacts(run_dir)
         run_dir.mkdir(parents=True, exist_ok=True)
     else:
+        if args.force:
+            raise CouncilError("--force 只能与 --out-dir 一起使用")
         run_dir = Path(tempfile.mkdtemp(prefix="six-hats-")).resolve()
 
-    for name in ("specs", "reports", "receipts", "logs"):
+    for name in ("specs", "reports", "receipts", "logs", "green-cwd"):
         (run_dir / name).mkdir(parents=True, exist_ok=True)
 
     templates = load_templates()
@@ -237,6 +293,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
         "decision": decision,
         "green_mode": args.green_mode,
         "cwd": str(cwd),
+        "green_cwd": str(default_green_cwd(run_dir)),
         "run_dir": str(run_dir),
         "paths": written,
     }
@@ -289,6 +346,9 @@ def validate_worker(hat: str, worker: Any) -> Dict[str, Any]:
     stdin_mode = worker.get("stdin", "prompt")
     if stdin_mode not in ("prompt", "none"):
         raise CouncilError("workers.%s.stdin 只能是 prompt 或 none" % hat)
+    worker_cwd = worker.get("cwd")
+    if worker_cwd is not None and (not isinstance(worker_cwd, str) or not worker_cwd.strip()):
+        raise CouncilError("workers.%s.cwd 必须是非空字符串" % hat)
     unknown = []
     for item in argv:
         for key in PLACEHOLDER_RE.findall(item):
@@ -301,6 +361,7 @@ def validate_worker(hat: str, worker: Any) -> Dict[str, Any]:
         "tool": tool.strip(),
         "argv": list(argv),
         "stdin": stdin_mode,
+        "cwd": None if worker_cwd is None else worker_cwd.strip(),
     }
 
 
@@ -323,6 +384,9 @@ def load_config(path: Path, expected_hats: Sequence[str]) -> Dict[str, Any]:
     cwd_raw = payload.get("cwd", ".")
     if not isinstance(cwd_raw, str) or not cwd_raw.strip():
         raise CouncilError("cwd 必须是非空字符串")
+    green_cwd_raw = payload.get("green_cwd")
+    if green_cwd_raw is not None and (not isinstance(green_cwd_raw, str) or not green_cwd_raw.strip()):
+        raise CouncilError("green_cwd 必须是非空字符串")
     copy_stdout = payload.get("copy_stdout_to_report", True)
     if not isinstance(copy_stdout, bool):
         raise CouncilError("copy_stdout_to_report 必须是布尔值")
@@ -330,10 +394,27 @@ def load_config(path: Path, expected_hats: Sequence[str]) -> Dict[str, Any]:
     return {
         "timeout_seconds": float(timeout),
         "cwd": cwd_raw,
+        "green_cwd": None if green_cwd_raw is None else green_cwd_raw.strip(),
         "copy_stdout_to_report": copy_stdout,
         "workers": parsed_workers,
         "missing_config_hats": missing,
     }
+
+
+def hat_cwd(hat: str, worker: Dict[str, Any], config: Dict[str, Any], run_dir: Path, default_cwd: Path) -> Path:
+    if worker.get("cwd"):
+        cwd = resolve_dir(worker["cwd"])
+    elif hat == "green":
+        if config.get("green_cwd"):
+            cwd = resolve_dir(config["green_cwd"])
+        else:
+            cwd = default_green_cwd(run_dir)
+        cwd.mkdir(parents=True, exist_ok=True)
+    else:
+        cwd = default_cwd
+    if not cwd.is_dir():
+        raise CouncilError("帽子 %s 的工作目录不存在: %s" % (hat, cwd))
+    return cwd
 
 
 def kill_process(proc: subprocess.Popen) -> None:
@@ -477,16 +558,21 @@ def cmd_run(args: argparse.Namespace) -> int:
         raise CouncilError("工作目录不存在: %s" % cwd)
 
     runnable = [hat for hat in expected if hat in config["workers"]]
+    hat_cwds = {
+        hat: hat_cwd(hat, config["workers"][hat], config, run_dir, cwd)
+        for hat in runnable
+    }
     if args.dry_run:
         preview = []
         for hat in runnable:
             paths = hat_paths(run_dir, hat)
             prompt_text = read_text(paths["prompt"]) if paths["prompt"].is_file() else ""
+            this_cwd = hat_cwds[hat]
             mapping = {
                 "prompt_path": str(paths["prompt"]),
                 "report_path": str(paths["report"]),
                 "hat": hat,
-                "cwd": str(cwd),
+                "cwd": str(this_cwd),
                 "run_dir": str(run_dir),
                 "prompt": prompt_text,
             }
@@ -494,6 +580,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 {
                     "hat": hat,
                     "family": config["workers"][hat]["family"],
+                    "cwd": str(this_cwd),
                     "argv": expand_argv(config["workers"][hat]["argv"], mapping),
                     "stdin": config["workers"][hat]["stdin"],
                 }
@@ -502,6 +589,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             "ok": True,
             "dry_run": True,
             "cwd": str(cwd),
+            "green_cwd": str(hat_cwds["green"]) if "green" in hat_cwds else None,
             "missing_config_hats": config["missing_config_hats"],
             "workers": preview,
         }
@@ -517,7 +605,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 hat,
                 config["workers"][hat],
                 run_dir,
-                cwd,
+                hat_cwds[hat],
                 timeout,
                 config["copy_stdout_to_report"],
             ): hat
@@ -541,7 +629,7 @@ def _format_dry_run(payload: Dict[str, Any]) -> str:
     if payload["missing_config_hats"]:
         lines.append("missing_config_hats=%s" % ",".join(payload["missing_config_hats"]))
     for worker in payload["workers"]:
-        lines.append("%s family=%s argv=%s" % (worker["hat"], worker["family"], json.dumps(worker["argv"], ensure_ascii=False)))
+        lines.append("%s family=%s cwd=%s argv=%s" % (worker["hat"], worker["family"], worker.get("cwd"), json.dumps(worker["argv"], ensure_ascii=False)))
     return "\n".join(lines) + "\n"
 
 
@@ -804,28 +892,30 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
     load_manifest(run_dir)
     removed = []
     if args.all:
-        for child in sorted(run_dir.rglob("*"), reverse=True):
+        names = list(KNOWN_RUN_FILES) + list(KNOWN_RUN_DIRS)
+    else:
+        names = ["specs", "receipts", "logs", "green-cwd"]
+    for name in names:
+        target = run_dir / name
+        if not target.exists() and not target.is_symlink():
+            continue
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+            removed.append(str(target))
+            continue
+        for child in sorted(target.rglob("*"), reverse=True):
             if child.is_file() or child.is_symlink():
                 child.unlink()
                 removed.append(str(child))
             elif child.is_dir():
                 child.rmdir()
-                removed.append(str(child))
-        run_dir.rmdir()
-        removed.append(str(run_dir))
-    else:
-        for name in ("specs", "receipts", "logs"):
-            target = run_dir / name
-            if not target.exists():
-                continue
-            for child in sorted(target.rglob("*"), reverse=True):
-                if child.is_file() or child.is_symlink():
-                    child.unlink()
-                    removed.append(str(child))
-                elif child.is_dir():
-                    child.rmdir()
-            target.rmdir()
-            removed.append(str(target))
+        target.rmdir()
+        removed.append(str(target))
+    if args.all:
+        leftover = [child.name for child in run_dir.iterdir()]
+        if not leftover:
+            run_dir.rmdir()
+            removed.append(str(run_dir))
     result = {"ok": True, "removed": removed, "kept_reports": not args.all}
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))

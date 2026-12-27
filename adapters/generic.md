@@ -24,7 +24,7 @@ python3 scripts/council.py pack \
 python3 scripts/council.py run --run-dir <RUN_DIR> --config <CONFIG.json>
 ```
 
-   - 或者打开 3~5 个终端 / 聊天窗口，每个只粘贴一顶帽子的 `specs/<hat>.md`，要求对方把完整报告写到或回复成 `reports/<hat>.md`。
+   - 或者打开 3~5 个终端 / 聊天窗口，每个只粘贴一顶帽子的 `<RUN_DIR>/specs/<hat>.md`，要求对方把完整报告写到或回复成 `<RUN_DIR>/reports/<hat>.md`。绿帽在 `<RUN_DIR>/green-cwd` 启动。
 4. 收集：
 
 ```text

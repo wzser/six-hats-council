@@ -14,7 +14,7 @@ kimi doctor
 一次性 prompt 使用 `-p` / `--prompt`。从文件读入时必须同时带 `--prompt` 和 `--file <file-path>`。也可使用 `--prompt --stdin` 从标准输入读取。输出格式用 `--output-format text`。模型别名用 `-m` / `--model <model>`，以本机配置为准。
 
 ```text
-kimi -p --file <该帽 prompt 路径> --output-format text
+kimi -p --file <RUN_DIR>/specs/<hat>.md --output-format text
 ```
 
 或：
@@ -41,16 +41,16 @@ kimi -p --stdin --output-format text
 }
 ```
 
-当前帮助文本未提供非交互只读开关。`-p` 会按该 CLI 的非交互权限运行。帽稿仍要求只读、只写本帽报告；运行器会把非空 stdout 回填到报告文件。若必须物理只读，改用支持只读沙箱的工具跑该帽，或改为人工粘贴 prompt。
+当前帮助文本未提供非交互只读开关。`-p` 会按该 CLI 的非交互权限运行。这里的只读只是帽稿里的提示词约束，不是物理只读沙箱，也不能保证模型不会改文件。运行器会把非空 stdout 回填到报告文件。若必须物理只读，改用支持只读沙箱的工具跑该帽，或改为人工粘贴 prompt。不要把 Kimi 路径写成绝对安全承诺。
 
 不要把 `--plan`、`--yolo` 或 `--auto` 与 `-p` 自行组合，除非当前 `kimi --help` 明确允许。
 
 ## 手工多终端
 
-1. `pack` 生成 prompt。
-2. 每顶帽子一个终端，执行 `kimi -p --file specs/<hat>.md --output-format text`。
-3. 将输出保存到 `reports/<hat>.md`，或使用运行器收集。
-4. `collect` 与 `summarize`。
+1. `pack` 后记下 `<RUN_DIR>`。
+2. 每顶帽子一个终端，执行 `kimi -p --file <RUN_DIR>/specs/<hat>.md --output-format text`。绿帽先 `cd <RUN_DIR>/green-cwd` 再启动。
+3. 将输出保存到 `<RUN_DIR>/reports/<hat>.md`，或使用运行器收集。
+4. `python3 scripts/council.py collect --run-dir <RUN_DIR>` 与 `summarize --run-dir <RUN_DIR>`。
 
 ## 注意
 
