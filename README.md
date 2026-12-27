@@ -265,7 +265,7 @@ python3 scripts/council.py summarize --run-dir <RUN_DIR>
 python3 scripts/council.py cleanup --run-dir <RUN_DIR>
 ```
 
-默认清理 `specs/`、`receipts/`、`logs/` 与 `green-cwd/`，保留 `reports/` 和 `blue-hat-input.md` 供回查；如需整目录删除可加 `--all`。
+默认清理 `specs/`、`receipts/`、`logs/` 与 `green-cwd/`，保留 `reports/` 和 `blue-hat-input.md` 供回查。若加 `--all`，会删除本轮已知产物（含 `reports/`、`manifest.json`、`collect.json`、`collect.md`、`blue-hat-input.md`）；目录清空后才移除 `<RUN_DIR>`，其中的 unrelated 文件不会被删。
 
 ### 3. 各工具已核实的接入方式
 

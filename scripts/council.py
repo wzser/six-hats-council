@@ -969,7 +969,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     cleanup = sub.add_parser("cleanup", help="清理本轮临时文件")
     cleanup.add_argument("--run-dir", required=True)
-    cleanup.add_argument("--all", action="store_true", help="删除整个 run_dir")
+    cleanup.add_argument(
+        "--all",
+        action="store_true",
+        help="删除本轮已知产物；若目录已空则移除 run_dir，unrelated 文件保持不动",
+    )
     cleanup.add_argument("--json", action="store_true")
     cleanup.set_defaults(func=cmd_cleanup)
     return parser

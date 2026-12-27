@@ -81,6 +81,16 @@ python3 scripts/council.py pack \
 
 `collect` 在全部预期帽子有效时退出 0，否则退出 2。`summarize` 在部分缺帽时仍生成蓝帽输入，方便主 Agent 带伤统筹。
 
+## cleanup
+
+```text
+python3 scripts/council.py cleanup --run-dir <RUN_DIR>
+python3 scripts/council.py cleanup --run-dir <RUN_DIR> --all
+```
+
+- 默认：删除 `specs/`、`receipts/`、`logs/`、`green-cwd/`，保留 `reports/`、`manifest.json`、`collect.json`、`collect.md` 与 `blue-hat-input.md`。
+- `--all`：删除本轮已知产物，包括 `manifest.json`、`specs/`、`reports/`、`receipts/`、`logs/`、`green-cwd/`、`collect.json`、`collect.md`、`blue-hat-input.md`。目录里其他文件保持不动。只有 `<RUN_DIR>` 被清空后才会移除该目录本身。
+
 ## 安全
 
 - 子进程一律 `shell=False`，参数来自 argv 数组。
